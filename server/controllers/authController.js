@@ -148,21 +148,28 @@ export const logout = async (req,res) => {
 
 //send verify otp
 
-export const sentVerifyOtp = async  (req, res) => { 
-    try{
-        const{userId} = req.body;
+export const sentVerifyOtp = async (req, res) => {
+    try {
+        const { userId } = req.body;
         const user = await userModel.findById(userId);
 
-        if(user.isAccountVerified){
-            return res.json({success:true, message:"Account already verified"})
+        if (!user) {
+            return res.json({ success: false, message: "User not found" });
         }
 
-       const otp = Math.floor(10000 + Math.random() * 90000);
-       const otpExpiry = Date.now() + 15 * 60 * 1000; // 15 minutes
+        // FIX: Matches Schema 'isVerified'
+        if (user.isVerified) {
+            return res.json({ success: true, message: "Account already verified" });
+        }
 
-       user.otp = otp;
-       user.otpExpiry = otpExpiry;
-       await user.save();
+        const otp = String(Math.floor(10000 + Math.random() * 90000));
+        const otpExpiry = Date.now() + 15 * 60 * 1000; // 15 minutes
+
+        // FIX: Matches Schema 'verifyOtp' and 'verifyOtpExpiry'
+        user.verifyOtp = otp;
+        user.verifyOtpExpiry = otpExpiry;
+        
+        await user.save();
 
         const mailOptions = {
             from: process.env.SENDER_EMAIL,
@@ -171,20 +178,163 @@ export const sentVerifyOtp = async  (req, res) => {
             text: `Your OTP is ${otp}. It will expire in 15 minutes.`
         };
 
-        try {
-            await transporter.sendMail(mailOptions);
-        } catch (mailError) {
-            console.log('Email sending error:', mailError);
-        }
+        await transporter.sendMail(mailOptions);
 
         return res.json({
             success: true,
-            message: 'OTP sent successfully'
+            message: "OTP sent to your email address"
         });
 
-    }catch(error){
-        res.json({ 
-            success:false, message:error.message
+    } catch (error) {
+        return res.json({ success: false, message: error.message });
+    }
+}
+export const verifyEmail = async (req, res) => {
+    const { userId, otp } = req.body;
+
+    if (!userId || !otp) {
+        return res.json({ success: false, message: "Missing details" });
+    }
+
+    try {
+        const user = await userModel.findById(userId);
+
+        if (!user) {
+            return res.json({ success: false, message: "User not found" });
+        }
+
+        // FIX: Check the correct schema fields
+        if (!user.verifyOtp || user.verifyOtp !== otp) {
+            return res.json({ success: false, message: "Invalid OTP" });
+        }
+
+        if (user.verifyOtpExpiry < Date.now()) {
+            return res.json({ success: false, message: "OTP expired" });
+        }
+
+        // FIX: Update the correct schema fields
+        user.isVerified = true;  // Matches Schema 'isVerified'
+        user.verifyOtp = '';     // Matches Schema 'verifyOtp'
+        user.verifyOtpExpiry = 0;
+
+        await user.save();
+
+        return res.json({
+            success: true,
+            message: "Account verified successfully"
+        });
+
+    } catch (error) {
+        return res.json({ success: false, message: error.message });
+    }
+}
+//check if user is authenticated
+export const isAuthenticated = async(req,res) =>{
+    try{
+        return res.json({
+            success:true, message:"user is authenticated"
         })
+
+    }catch(error){
+        res.json({
+            success:false,
+            message:error.message
+        });
+    }
+}
+//password reset functionality can be added similarly
+export const sendResetOtp = async(req,res) => {
+    const {email} = req.body;
+    if(!email){
+        return res.json({
+            success:false,
+            message:"Email is required"
+        });
+    }
+    try{
+        const user = await userModel.findOne({ email}); 
+        if(!user){
+            return res.json({
+                sucess:false,
+                message:"User not found"
+            });
+        }
+        const otp = String(Math.floor(10000 + Math.random() * 90000));
+        const otpExpiry = Date.now() + 15 * 60 * 1000; // 15 minutes
+
+        // FIX: Matches Schema 'resetOtp' and 'resetOtpExpiry'
+        user.resetOtp = otp;
+        user.resetOtpExpiry = otpExpiry;
+        
+        await user.save();
+
+        const mailOptions = {
+            from: process.env.SENDER_EMAIL,
+            to: user.email,
+            subject: 'password reset Otp',
+            text: `Your reset OTP is ${otp}. It will expire in 15 minutes.`
+        };
+
+        await transporter.sendMail(mailOptions);
+        return res.json({
+            success:true,
+            message:"Reset OTP sent to your email"
+        })
+
+    }catch(error){
+        return res.json({
+            success:false,
+            message:error.message   
+        })
+
+}}
+
+//reset user password
+
+export const resetPassword = async(req,res) => {
+    const { email, otp, newPassword} = req.body;
+    if(!email || !otp || !newPassword){
+        return res.json({
+            success:false,
+            message:"All fields are required"
+        });
+    }   
+    try{
+        const user = await userModel.findOne({ email});
+        if(!user){
+            return res.json({
+                success:false,
+                message:"User not found"
+            })
+        }
+
+        if(!user.resetOtp || user.resetOtp !== otp){    
+            return res.json({
+                success:false,
+                message:"Invalid OTP"
+            });
+        }
+        if(user.resetOtpExpiry < Date.now()){
+            return res.json({
+                success:false,
+                message:"OTP expired"
+            });
+        }
+        const hashedPassword = await bcrypt.hash(newPassword,10);
+        user.password = hashedPassword;
+        user.resetOtp = ''; 
+        user.resetOtpExpiry = 0;
+
+        await user.save();
+        return res.json({
+            success:true,
+            message:"Password reset successfully"
+        }); 
+
+    }catch(error){
+        return res.json({
+            success:false,
+            message:error.message
+        });
     }
 }

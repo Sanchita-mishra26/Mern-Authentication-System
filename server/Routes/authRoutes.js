@@ -1,12 +1,21 @@
 import express from 'express'
-import { login, logout, register } from '../controllers/authController.js';
+import { isAuthenticated, login, logout, register,sentVerifyOtp, verifyEmail , sendResetOtp, resetPassword} from '../controllers/authController.js';
 import transporter from '../config/nodemailer.js';
+import userAuth from '../middleware/userAuth.js';
 
 const authRouter = express.Router();
 
 authRouter.post('/register', register);
 authRouter.post('/login', login);
 authRouter.post('/logout', logout);
+authRouter.post('/sent-verify-otp', userAuth, sentVerifyOtp);
+authRouter.post('/verify-email', userAuth, verifyEmail);
+authRouter.post('/is-auth', userAuth, isAuthenticated); //middle things is middleware
+authRouter.post('/send-reset-otp', userAuth, sendResetOtp);
+authRouter.post('/reset-password', userAuth, resetPassword);
+
+
+
 
 // Test email endpoint
 authRouter.get('/test-email/:email', async (req, res) => {
